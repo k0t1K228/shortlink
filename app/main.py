@@ -7,7 +7,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import BASE_URL
+from app.config import APP_VERSION, BASE_URL
 from app.db import get_session
 from app.models import Link
 from app.schemas import LinkCreate, LinkOut
@@ -79,3 +79,8 @@ def redirect(code: str, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="not found")
     session.commit()
     return RedirectResponse(url, status_code=307)
+
+
+@app.get("/api/version")
+def version():
+    return {"version": APP_VERSION}

@@ -1,0 +1,10 @@
+.venv/
+.git/
+.github/
+tests/
+docker/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+requirements-dev.txt
+docker-compose.yml

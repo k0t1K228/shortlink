@@ -37,3 +37,9 @@ def test_unknown_code_returns_404(client):
 def test_invalid_url_is_rejected(client):
     response = client.post("/api/links", json={"url": "not a url"})
     assert response.status_code == 422
+
+
+def test_version(client):
+    response = client.get("/api/version")
+    assert response.status_code == 200
+    assert "version" in response.json()
