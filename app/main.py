@@ -1,0 +1,81 @@
+import secrets
+import string
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.config import BASE_URL
+from app.db import get_session
+from app.models import Link
+from app.schemas import LinkCreate, LinkOut
+
+app = FastAPI(title="shortlink")
+
+ALPHABET = string.ascii_letters + string.digits
+CODE_LENGTH = 7
+
+
+def new_code() -> str:
+    return "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def to_out(link: Link) -> LinkOut:
+    return LinkOut(
+        code=link.code,
+        url=link.url,
+        short_url=f"{BASE_URL}/{link.code}",
+        hits=link.hits,
+        created_at=link.created_at,
+    )
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready(session: Session = Depends(get_session)):
+    session.execute(text("SELECT 1"))
+    return {"status": "ready"}
+
+
+@app.post("/api/links", response_model=LinkOut, status_code=201)
+def create_link(payload: LinkCreate, session: Session = Depends(get_session)):
+    for _ in range(5):
+        link = Link(code=new_code(), url=str(payload.url))
+        session.add(link)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            continue
+        session.refresh(link)
+        return to_out(link)
+    raise HTTPException(status_code=500, detail="could not generate a unique code")
+
+
+@app.get("/api/links/{code}", response_model=LinkOut)
+def link_stats(code: str, session: Session = Depends(get_session)):
+    link = session.scalar(select(Link).where(Link.code == code))
+    if link is None:
+        raise HTTPException(status_code=404, detail="not found")
+    return to_out(link)
+
+
+@app.get("/{code}")
+def redirect(code: str, session: Session = Depends(get_session)):
+    result = session.execute(
+        update(Link)
+        .where(Link.code == code)
+        .values(hits=Link.hits + 1)
+        .returning(Link.url)
+    )
+    url = result.scalar_one_or_none()
+    if url is None:
+        raise HTTPException(status_code=404, detail="not found")
+    session.commit()
+    return RedirectResponse(url, status_code=307)
