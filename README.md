@@ -62,7 +62,8 @@ alembic upgrade head
 - На pull request: `ruff`, `pytest` на настоящем PostgreSQL, `alembic check`.
 - При пуше в `main` дополнительно: сборка образа, скан Trivy (HIGH/CRITICAL с готовым исправлением), публикация в `ghcr.io/k0t1k228/shortlink` с тегами `latest` и хэшем коммита.
 - При теге `vX.Y.Z`: то же, с тегом `X.Y.Z`.
-
+- Опубликованный образ получает SBOM и подпись Cosign (keyless).
+- При теге `vX.Y.Z` бот записывает `tag@digest` в `k8s-demo`, и Argo CD обновляет приложение.
 ## Развёртывание в Kubernetes
 
 Чарт и настройки Argo CD лежат в [k8s-demo](https://github.com/k0t1K228/k8s-demo) (`charts/shortlink`, `releases/shortlink.yaml`, `argocd/shortlink.yaml`).

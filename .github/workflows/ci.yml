@@ -52,6 +52,12 @@ jobs:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+
+
+
+
+      outputs:
+        digest: ${{ steps.digest.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -95,10 +101,12 @@ jobs:
         run: docker push --all-tags "$IMAGE"
 
       - name: Resolve image digest
+        id: digest
         run: |
           DIGEST=$(docker buildx imagetools inspect "$IMAGE:${GITHUB_SHA}" | awk '/^Digest:/ {print $2}')
           test -n "$DIGEST"
           echo "IMAGE_DIGEST=$DIGEST" >> "$GITHUB_ENV"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
@@ -120,3 +128,33 @@ jobs:
           cosign verify "$IMAGE@$IMAGE_DIGEST" \
             --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/\.github/workflows/ci\.yml@refs/(heads/main|tags/v.+)$" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+  update-gitops:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitOps repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: k0t1K228/k8s-demo
+          token: ${{ secrets.K8S_DEMO_TOKEN }}
+          path: k8s-demo
+
+      - name: Update image tag
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          test -n "$DIGEST"
+          cd k8s-demo
+          sed -i "s|^  tag: .*|  tag: \"${VERSION}@${DIGEST}\"|" releases/shortlink.yaml
+          git config user.name "shortlink-bot"
+          git config user.email "shortlink-bot@users.noreply.github.com"
+          git add releases/shortlink.yaml
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy shortlink ${VERSION} (shortlink@${GITHUB_SHA::7})"
+          git push
