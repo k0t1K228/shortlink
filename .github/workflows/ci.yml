@@ -56,8 +56,8 @@ jobs:
 
 
 
-      outputs:
-        digest: ${{ steps.digest.outputs.digest }}
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
     permissions:
       contents: read
       packages: write
