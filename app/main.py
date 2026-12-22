@@ -3,6 +3,8 @@ import string
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
+from prometheus_client import Counter
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +15,10 @@ from app.models import Link
 from app.schemas import LinkCreate, LinkOut
 
 app = FastAPI(title="shortlink")
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
+
+LINKS_CREATED = Counter("shortlink_links_created_total", "Created short links")
+REDIRECTS = Counter("shortlink_redirects_total", "Redirect requests", ["result"])
 
 ALPHABET = string.ascii_letters + string.digits
 CODE_LENGTH = 7
@@ -54,6 +60,7 @@ def create_link(payload: LinkCreate, session: Session = Depends(get_session)):
             session.rollback()
             continue
         session.refresh(link)
+        LINKS_CREATED.inc()
         return to_out(link)
     raise HTTPException(status_code=500, detail="could not generate a unique code")
 
@@ -76,7 +83,11 @@ def redirect(code: str, session: Session = Depends(get_session)):
     )
     url = result.scalar_one_or_none()
     if url is None:
+        REDIRECTS.labels(result="not_found").inc()
         raise HTTPException(status_code=404, detail="not found")
+    session.commit()
+    REDIRECTS.labels(result="found").inc()
+    return RedirectResponse(url, status_code=307)
     session.commit()
     return RedirectResponse(url, status_code=307)
 

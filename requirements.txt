@@ -3,3 +3,5 @@ uvicorn
 sqlalchemy
 psycopg[binary]
 alembic
+prometheus-client
+prometheus-fastapi-instrumentator
