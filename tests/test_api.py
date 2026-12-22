@@ -43,3 +43,13 @@ def test_version(client):
     response = client.get("/api/version")
     assert response.status_code == 200
     assert "version" in response.json()
+
+
+
+def test_metrics(client):
+    client.post("/api/links", json={"url": "https://example.com/m"})
+    client.get("/nope123")
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "shortlink_links_created_total" in response.text
+    assert 'shortlink_redirects_total{result="not_found"}' in response.text
